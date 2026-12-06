@@ -68,6 +68,51 @@ npm run dev
 
 `.env.local` がない状態では Supabase に接続できないため、ログイン以降の画面確認には環境変数の設定が必要です。
 
+## 経営サマリーのリアルタイム連携
+
+別アプリでは収支に影響する元テーブルを購読し、変更通知を受けたら
+`finance_monthly_summary` ビューを再取得します。ビュー自体はRealtime購読の対象にできません。
+
+```ts
+const financeTables = [
+  "reservations",
+  "work_reports",
+  "expenses",
+  "expense_reservations",
+  "reservation_workers",
+  "workers",
+];
+
+const channel = financeTables.reduce(
+  (current, table) =>
+    current.on(
+      "postgres_changes",
+      { event: "*", schema: "public", table },
+      () => loadFinanceSummary(),
+    ),
+  supabase.channel("house-cleaning-finance"),
+);
+
+channel.subscribe();
+
+async function loadFinanceSummary() {
+  const { data, error } = await supabase
+    .from("finance_monthly_summary")
+    .select("*")
+    .eq("month", "2026-12")
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+```
+
+Supabase SQL Editorで以下も実行してください。
+
+```text
+supabase/migrations/20261206_enable_finance_realtime.sql
+```
+
 ## 既存Supabaseプロジェクトの更新
 
 仕様書対応版へ更新する場合は、SQL Editorで次のマイグレーションを実行します。
